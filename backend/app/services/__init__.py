@@ -5,6 +5,7 @@ from app.services.base import BaseModuleService
 from app.services.sensor import SensorService
 from app.services.bridge_seg import BridgeSegService
 from app.services.raw_reading import RawReadingService
+from app.services.review_handoff import ReviewHandoffService
 from app.services.agg_batch import AggBatchService
 from app.services.anomaly_detect import AnomalyDetectService
 from app.services.push_target import PushTargetService
@@ -25,6 +26,7 @@ SERVICES: dict[str, BaseModuleService] = {
     "sensor": SensorService(),
     "bridge_seg": BridgeSegService(),
     "raw_reading": RawReadingService(),
+    "review_handoff": ReviewHandoffService(),
     "agg_batch": AggBatchService(),
     "anomaly_detect": AnomalyDetectService(),
     "push_target": PushTargetService(),

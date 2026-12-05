@@ -26,22 +26,38 @@ class Store:
                     for name, rows in SEED_ROWS.items()
                 ],
             )
+            # 旧版本数据库可能缺少后续新增的模块表行，按最新种子补齐空记录。
+            known = {name for (name,) in db.execute("SELECT name FROM modules")}
+            for name, rows in SEED_ROWS.items():
+                if name not in known:
+                    db.execute(
+                        "INSERT INTO modules VALUES (?,?)",
+                        (name, json.dumps(rows, ensure_ascii=False)),
+                    )
 
     def connect(self):
         return sqlite3.connect(self.path, timeout=10)
 
     @contextmanager
     def edit(self, module):
+        with self.edit_many([module]):
+            yield
+
+    @contextmanager
+    def edit_many(self, modules):
+        """一次事务内快照多个模块，提交时统一写回，保证跨模块动作的原子性。"""
+        names = tuple(dict.fromkeys(modules))
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            records = self.read(db, module)
-            token = self.active.set((db, module, records))
+            snapshot = {name: self.read(db, name) for name in names}
+            token = self.active.set((db, names, snapshot))
             try:
                 yield
-                db.execute(
-                    "UPDATE modules SET records=? WHERE name=?",
-                    (json.dumps(records, ensure_ascii=False), module),
-                )
+                for name, records in snapshot.items():
+                    db.execute(
+                        "UPDATE modules SET records=? WHERE name=?",
+                        (json.dumps(records, ensure_ascii=False), name),
+                    )
             finally:
                 self.active.reset(token)
 
@@ -58,8 +74,8 @@ class Store:
     def rows(self, module):
         active = self.active.get()
         if active:
-            db, current, records = active
-            return records if module == current else self.read(db, module)
+            db, names, snapshot = active
+            return snapshot[module] if module in names else self.read(db, module)
         with closing(self.connect()) as db:
             return self.read(db, module)
 
